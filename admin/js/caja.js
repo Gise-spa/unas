@@ -274,9 +274,8 @@ async function syncCaja() {
 function botonCobrarHTML(t) {
   const sesion = getCajaSesion();
   if (!sesion) return '';
-  if (t.estado === 'cancelado') return '';
-  const movs = getCajaMovimientos();
-  const cobrado = t.id && movs.some(m => String(m.turnoId) === String(t.id));
+  if (['cancelado', 'vencida', 'reservada'].includes(t.estado)) return '';
+  const cobrado = t.id && idsTurnosCobrados().has(String(t.id));
   if (cobrado) return `<span class="caja-cobrado-badge">Cobrado</span>`;
   return `<button onclick="abrirCobrar('${t.id}')" class="btn btn-sm" style="background:var(--accent);color:#fff;border:none;padding:.28rem .8rem;flex-shrink:0">Cobrar</button>`;
 }
