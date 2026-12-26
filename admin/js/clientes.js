@@ -99,9 +99,9 @@ function abrirFichaCliente(clienteId) {
   const hoy = todayStr(), ahora = new Date().toTimeString().slice(0, 5);
 
   const proximo = [...turnos].reverse().find(t =>
-    t.estado !== 'cancelado' && (t.fecha + t.horario) >= (hoy + ahora)
+    !esTurnoAnulado(t) && (t.fecha + t.horario) >= (hoy + ahora)
   );
-  const ultimo = turnos.find(t => (t.fecha + t.horario) < (hoy + ahora));
+  const ultimo = turnos.find(t => !esTurnoAnulado(t) && (t.fecha + t.horario) < (hoy + ahora));
 
   document.getElementById('fcNombre').textContent = _nombreCompletoCliente(cliente);
   document.getElementById('fcContacto').innerHTML =
