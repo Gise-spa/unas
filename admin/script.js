@@ -424,9 +424,6 @@ function renderInicio() {
 // ════════════════════════════════════════════════════════
 //  TURNOS
 // ════════════════════════════════════════════════════════
-let turnoTabActiva    = 'activos';   // activos | historial | cancelados
-let turnoFiltroActivo = '';          // solo en Activos: '' | porcobrar | proximos | en_revision
-let turnoAlcance      = 'dia';       // dia | todas
 let turnoOrdenAsc     = true;        // true = primero los más tempranos
 
 let turnoFechaActiva = todayStr();
@@ -480,22 +477,11 @@ function ordenarTurnos(lista, asc) {
     (asc ? 1 : -1) * (String(a.fecha) + String(a.horario)).localeCompare(String(b.fecha) + String(b.horario)));
 }
 
-function _chips(id, opciones, activo, fn) {
-  document.getElementById(id).innerHTML = opciones.map(o =>
-    `<button type="button" class="chip ${activo===o.v?'on-gold':''}" onclick="${fn}('${o.v}')">${o.label}</button>`
-  ).join('');
-}
-function setTurnoTab(v)     { turnoTabActiva = v; turnoFiltroActivo = ''; renderTurnos(); }
-function setTurnoFiltro(v)  { turnoFiltroActivo = v; renderTurnos(); }
-function setTurnoAlcance(v) { turnoAlcance = v; renderTurnos(); }
-function toggleOrdenTurnos(){ turnoOrdenAsc = !turnoOrdenAsc; renderTurnos(); }
-
 function renderTurnosDateNav() {
   const hoy = todayStr();
   const dt  = new Date(turnoFechaActiva + 'T00:00:00');
   const label = turnoFechaActiva === hoy ? 'Hoy' : fmtDateHuman(dt);
-  document.getElementById('tdnFecha').innerHTML =
-    `${label}${turnoFechaActiva !== hoy ? `<small>${fmtDateHuman(dt)}</small>` : ''}`;
+  document.getElementById('tdnFecha').textContent = label;
 }
 function moverFechaTurnos(delta) {
   const dt = new Date(turnoFechaActiva + 'T00:00:00');
@@ -520,35 +506,20 @@ function renderTurnos() {
   renderTurnosDateNav();
   const hoy = todayStr(), ahora = new Date().toTimeString().slice(0,5);
   const cobrados = idsTurnosCobrados();
-  const delAlcance = getTurnos()
-    .filter(t => turnoAlcance === 'todas' || t.fecha === turnoFechaActiva)
-    .map(t => ({ ...t, _c: clasificarTurno(t, hoy, ahora, cobrados) }));
-  const cuenta = tab => delAlcance.filter(t => t._c.tab === tab).length;
+  const delDia = ordenarTurnos(getTurnos()
+    .filter(t => t.fecha === turnoFechaActiva)
+    .map(t => ({ ...t, _c: clasificarTurno(t, hoy, ahora, cobrados) })), turnoOrdenAsc);
 
-  document.getElementById('turnosDateNav').style.display = turnoAlcance === 'dia' ? '' : 'none';
-  _chips('turnosAlcance', [{ v:'dia', label:'Un día' }, { v:'todas', label:'Todas las fechas' }], turnoAlcance, 'setTurnoAlcance');
-  _chips('turnosTabs', [
-    { v:'activos',    label:`Activos (${cuenta('activos')})` },
-    { v:'historial',  label:`Historial (${cuenta('historial')})` },
-    { v:'cancelados', label:`Cancelados (${cuenta('cancelados')})` }
-  ], turnoTabActiva, 'setTurnoTab');
-  _chips('turnosChips', turnoTabActiva !== 'activos' ? [] : [
-    { v:'', label:'Todos' }, { v:'porcobrar', label:'Por cobrar' },
-    { v:'proximos', label:'Próximos' }, { v:'en_revision', label:'En revisión' }
-  ], turnoFiltroActivo, 'setTurnoFiltro');
-  document.getElementById('turnosOrden').textContent = turnoOrdenAsc ? '↑ Más temprano primero' : '↓ Más tarde primero';
+  // A la vista solo lo que falta atender o cobrar; cobrados y cancelados quedan plegados.
+  const cancelados = delDia.filter(t => esTurnoAnulado(t));
+  const cobradosDia = delDia.filter(t => !esTurnoAnulado(t) && t._c.cobrado);
+  const pendientes = delDia.filter(t => !esTurnoAnulado(t) && !t._c.cobrado);
 
-  const f = turnoFiltroActivo;
-  const lista = delAlcance.filter(t => t._c.tab === turnoTabActiva && (
-    !f || (f === 'porcobrar' && t._c.pago === 'porcobrar') ||
-    (f === 'proximos' && !t._c.pasado) || (f === 'en_revision' && t.estado === 'en_revision')));
-  const sorted = ordenarTurnos(lista, turnoOrdenAsc);
-  const cont = document.getElementById('turnosBody');
-  if (!sorted.length) {
-    cont.innerHTML = `<div class="turnos-empty">No hay turnos en esta vista${turnoAlcance === 'dia' ? ' para este día' : ''}.</div>`;
-    return;
-  }
-  cont.innerHTML = sorted.map(t => {
+  const orden = document.getElementById('turnosOrden');
+  orden.style.display = delDia.length > 1 ? '' : 'none';
+  orden.textContent = turnoOrdenAsc ? '↑ Más temprano primero' : '↓ Más tarde primero';
+
+  const tarjeta = t => {
     const { pasado, cobrado, pago } = t._c;
     const anulado = esTurnoAnulado(t);
     const dotC  = pasado ? 'dot-fin' : ({ pendiente:'dot-pend', reservada:'dot-pend', en_revision:'dot-pend', confirmado:'dot-conf', cancelado:'dot-canc', vencida:'dot-canc' }[t.estado] || '');
@@ -556,13 +527,12 @@ function renderTurnos() {
     const esWebSena = t.origen === 'web' && !!t.pagoId;              // reservado desde el sitio con Mercado Pago
     const tieneSena = t.sena === 'si' || !!t.pagoId;                 // tiene un pago asociado (decide qué botones hay)
     const senaPagada = t.sena === 'si' || (!!t.pagoId && (!!t.confirmadoEn || t.estado === 'en_revision'));
-    const cuando = turnoAlcance === 'todas' ? `${String(t.fecha).split('-').reverse().slice(0,2).join('/')} · ` : '';
-    const badge = PAGO_BADGES[pago];
+    const badge = pago === 'sincobrar' ? null : PAGO_BADGES[pago];   // un turno que todavía no pasó no necesita cartel
     const motivoRev = { PAGO_TARDIO_HORARIO_TOMADO:'pagó tarde y el horario ya lo ocupó otra persona', HORARIO_TOMADO:'el horario se ocupó mientras pagaba', MONTO_DISTINTO:'el monto pagado no coincide con la seña' }[t.motivoRevision] || 'hay que revisarlo';
     return `<div class="turno-card">
       <div class="turno-card-top">
         <span class="turno-estado"><span class="dot ${dotC}"></span>${estadoTexto}${senaPagada ? ' <span class="badge-sena">seña</span>' : ''}</span>
-        <span class="turno-fecha">${cuando}${t.horario} · ${t.duracion}min</span>
+        <span class="turno-fecha">${t.horario} · ${t.duracion}min</span>
       </div>
       <div class="turno-cliente">${t.nombre}</div>
       <div class="turno-servicio">${t.servicio}</div>
@@ -585,7 +555,16 @@ function renderTurnos() {
         ${t.origen==='calendly'?`<button onclick="pedirEliminarTurno('${t.id}')" class="btn btn-sm" style="background:rgba(239,68,68,.08);color:#dc2626;border:none;padding:.28rem .7rem">🗑</button>`:''}
       </div>
     </div>`;
-  }).join('');
+  };
+
+  const plegado = (titulo, lista) => lista.length
+    ? `<details class="turnos-plegado"><summary>${titulo} (${lista.length})</summary>${lista.map(tarjeta).join('')}</details>`
+    : '';
+  const vacio = delDia.length ? 'No queda nada pendiente.' : 'No hay turnos para este día.';
+
+  document.getElementById('turnosBody').innerHTML =
+    (pendientes.length ? pendientes.map(tarjeta).join('') : `<div class="turnos-empty">${vacio}</div>`) +
+    plegado('Cobrados', cobradosDia) + plegado('Cancelados', cancelados);
 }
 
 function cambiarEstadoTurno(id, estado) {
