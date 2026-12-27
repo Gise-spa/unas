@@ -187,17 +187,12 @@
             </button>
           </div>
         </div>
-        <div class="panel-card-body turnos-vistas">
-          <div class="chip-grid" id="turnosTabs"></div>
-          <div class="chip-grid" id="turnosAlcance"></div>
-        </div>
         <div class="turnos-date-nav" id="turnosDateNav">
           <button class="tdn-arrow" onclick="moverFechaTurnos(-1)" aria-label="Día anterior">‹</button>
           <div class="tdn-fecha" id="tdnFecha" onclick="irAHoyTurnos()"></div>
           <button class="tdn-arrow" onclick="moverFechaTurnos(1)" aria-label="Día siguiente">›</button>
         </div>
         <div class="panel-card-body" style="padding-bottom:0">
-          <div class="chip-grid scrollable" id="turnosChips" style="margin-bottom:.6rem"></div>
           <button type="button" class="btn btn-outline btn-sm" id="turnosOrden" onclick="toggleOrdenTurnos()" style="margin-bottom:1rem"></button>
         </div>
         <div class="turnos-list" id="turnosBody"></div>
